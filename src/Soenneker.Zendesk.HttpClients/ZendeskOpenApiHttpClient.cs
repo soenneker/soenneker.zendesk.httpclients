@@ -16,7 +16,7 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _clientId = $"{nameof(ZendeskOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private readonly string _clientId = CreateCacheKey();
 
     public ZendeskOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -30,8 +30,8 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
         {
             var apiKey = state.config.GetStringStrict("Zendesk:Credentials");
             string authHeaderName = state.config["Zendesk:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = state.config["Zendesk:AuthHeaderValueTemplate"] ?? "Basic {token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? template = state.config["Zendesk:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? "Basic " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
@@ -42,6 +42,13 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
                 }
             };
         }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
