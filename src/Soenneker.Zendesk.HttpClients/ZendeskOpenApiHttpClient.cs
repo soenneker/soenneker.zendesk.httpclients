@@ -16,7 +16,7 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _clientId = CreateCacheKey();
+    private string? _clientId;
 
     public ZendeskOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -26,7 +26,7 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_clientId, (config: _config, baseUrl: _config.GetStringStrict("Zendesk:ClientBaseUrl")), static state =>
+        return _httpClientCache.Get(Volatile.Read(ref _clientId) ?? InitializeCacheKey(), (config: _config, baseUrl: _config.GetStringStrict("Zendesk:ClientBaseUrl")), static state =>
         {
             var apiKey = state.config.GetStringStrict("Zendesk:Credentials");
             string authHeaderName = state.config["Zendesk:AuthHeaderName"] ?? "Authorization";
@@ -44,20 +44,22 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
         }, cancellationToken);
     }
 
-    private static string CreateCacheKey()
+    private string InitializeCacheKey()
     {
         Span<byte> bytes = stackalloc byte[16];
         Guid.NewGuid().TryWriteBytes(bytes);
-        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
+        string key = System.Buffers.Text.Base64Url.EncodeToString(bytes);
+        return Interlocked.CompareExchange(ref _clientId, key, null) ?? key;
     }
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(_clientId);
+        if (Volatile.Read(ref _clientId) is { } key)
+            _httpClientCache.RemoveSync(key);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(_clientId);
+        return Volatile.Read(ref _clientId) is { } key ? _httpClientCache.Remove(key) : default;
     }
 }
