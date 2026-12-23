@@ -8,6 +8,7 @@ using Soenneker.Dtos.HttpClientOptions;
 using Soenneker.Extensions.Configuration;
 using Soenneker.Zendesk.HttpClients.Abstract;
 using Soenneker.Utils.HttpClientCache.Abstract;
+using Soenneker.Utils.HttpClientCache;
 
 namespace Soenneker.Zendesk.HttpClients;
 
@@ -16,7 +17,7 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _clientId = CreateCacheKey();
+    private readonly string _clientId = HttpClientCacheKey.Create();
 
     public ZendeskOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -42,13 +43,6 @@ public sealed class ZendeskOpenApiHttpClient : IZendeskOpenApiHttpClient
                 }
             };
         }, cancellationToken);
-    }
-
-    private static string CreateCacheKey()
-    {
-        Span<byte> bytes = stackalloc byte[16];
-        Guid.NewGuid().TryWriteBytes(bytes);
-        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
